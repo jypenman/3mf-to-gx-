@@ -63,6 +63,14 @@ class T(unittest.TestCase):
             self.assertEqual(len(pj.objects), 8)
             self.assertTrue(os.path.exists(res["report"]))
 
+    def test_bambu_custom_gcode_dropped_and_bed_guard(self):
+        with tempfile.TemporaryDirectory() as d:
+            res = cli.translate(S("pa_pattern.3mf"), out_dir=d, engine="none", log=lambda *a: None)
+            z = zipfile.ZipFile(res["adapted_3mf"])
+            self.assertNotIn("Metadata/custom_gcode_per_layer.xml", z.namelist())
+        body = b"G1 X10 Y10\nG1 X129.5 Y64 E1\n"
+        self.assertEqual(outputs.gcode_out_of_bed(b"\0" * (58 + 14454) + body)[0], 1)
+
     @unittest.skipUnless(slicers.available()["prusa"] or slicers.available()["orca"], "no slicer installed")
     def test_full_slice(self):
         with tempfile.TemporaryDirectory() as d:

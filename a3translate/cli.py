@@ -134,9 +134,12 @@ def translate(path, out_dir=None, nozzle="auto", filament=None, scale_oversize=F
             with open(os.path.join(work, "orca_3mf.log"), "w") as fh:
                 fh.write(olog)
             if gcodes and len(gcodes) == len(meshes):
-                for (pl, m, stl, tag), g in zip(meshes, gcodes):
-                    gx_made.append(_wrap(g, m, pdir, base, tag, files, pl, res))
-                orca_ok = True
+                made = [_wrap(g, m, pdir, base, tag, files, pl, res) for (pl, m, stl, tag), g in zip(meshes, gcodes)]
+                if all(made):
+                    gx_made.extend(made)
+                    orca_ok = True
+                else:
+                    res.warnings.pop()   # the STL route below gets its own check
                 engine_note = ("Sliced with OrcaSlicer from the adapted 3MF: official Adventurer 3 profile, the designer's "
                                "settings, and their per-object settings and modifiers.")
         if not orca_ok:
@@ -166,6 +169,7 @@ def translate(path, out_dir=None, nozzle="auto", filament=None, scale_oversize=F
                 log("PrusaSlicer failed on %s" % pl.label)
         engine_note += ("Sliced with PrusaSlicer using a translated Adventurer 3 profile. "
                         "Per-object settings and modifiers only apply in OrcaSlicer.")
+    gx_made = [g for g in gx_made if g]
     if not gx_made:
         engine_note += (" No slicer found, so no .gx was made. Open the STL in FlashPrint with the settings below, "
                         "or install OrcaSlicer (free) and run this again.") if not chosen else " No .gx was made."
@@ -189,6 +193,13 @@ def _wrap(gcode_path, mesh, out_dir, base, tag, files, pl, result=None):
         g = fh.read()
     thumb = render.render(mesh, 80, 60)
     gx, st = outputs.make_gx(g, thumb, result)
+    bad, worst = outputs.gcode_out_of_bed(gx)
+    if bad:
+        msg = ("%s: no .gx was written, because the sliced G-code moves the nozzle %.0f mm from the bed centre "
+               "(the Adventurer 3 bed ends at 75 mm). Check the STL in FlashPrint instead." % (pl.label, worst))
+        if result is not None:
+            result.warnings.append(msg)
+        return None
     path = os.path.join(out_dir, "%s_AD3_%s.gx" % (base, tag))
     with open(path, "wb") as fh:
         fh.write(gx)

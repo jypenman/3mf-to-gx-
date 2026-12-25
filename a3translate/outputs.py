@@ -146,6 +146,10 @@ def write_adapted_3mf(project, plates, result, path, exclude=()):
             continue
         if name == "3D/3dmodel.model":
             data = _move_build_items(data, moves, set(exclude))
+        elif name == "Metadata/custom_gcode_per_layer.xml":
+            data = _keep_pauses_only(data)
+            if data is None:
+                continue
         elif name == "Metadata/model_settings.config":
             data = _rewrite_model_settings(data, project, plate_of, len(plates))
         elif name.startswith("Metadata/plate_") or name in ("Metadata/slice_info.config",) or name.endswith(".gcode") or name.endswith(".md5"):
@@ -155,6 +159,39 @@ def write_adapted_3mf(project, plates, result, path, exclude=()):
     if "Metadata/model_settings.config" not in src.namelist():
         out.writestr("Metadata/model_settings.config", _rewrite_model_settings(b"<config/>", project, plate_of, len(plates)))
     out.close()
+
+
+def _keep_pauses_only(data):
+    """Per-layer custom G-code from the designer is written for a Bambu bed (raw moves in
+    Bambu coordinates). Keep colour changes (type 0) and pauses (type 1); drop the rest."""
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError:
+        return None
+    kept = 0
+    for plate in root.findall("plate"):
+        for layer in list(plate.findall("layer")):
+            if layer.get("type") in ("0", "1"):
+                layer.set("extra", "")
+                kept += 1
+            else:
+                plate.remove(layer)
+    if not kept:
+        return None
+    return b'<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding="utf-8")
+
+
+def gcode_out_of_bed(gx_bytes, half=75.5):
+    """Count XY moves in a .gx body that leave the 150 mm Adventurer 3 bed."""
+    body = gx_bytes[58 + 14454:].decode("latin1")
+    bad = worst = 0
+    for m in re.finditer(r"^G[01] [^\n]*", body, re.M):
+        for axis, val in re.findall(r"([XY])(-?[\d.]+)", m.group(0)):
+            v = abs(float(val))
+            if v > half:
+                bad += 1
+                worst = max(worst, v)
+    return bad, worst
 
 
 def _move_build_items(data, moves, exclude=frozenset()):

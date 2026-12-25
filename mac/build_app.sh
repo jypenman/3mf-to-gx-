@@ -6,12 +6,12 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 dest="${1:-$HOME/Applications}"
 app="$dest/3MF to Adventurer 3.app"
 mkdir -p "$dest"
-rm -rf "$app.new"
-osacompile -o "$app.new" "$here/mac/droplet.applescript"
-mkdir -p "$app.new/Contents/Resources"
-rsync -a --exclude '__pycache__' "$here/a3translate" "$app.new/Contents/Resources/"
+build="$(mktemp -d)/3MF to Adventurer 3.app"   # osacompile picks the output type from the .app ending
+osacompile -o "$build" "$here/mac/droplet.applescript"
+mkdir -p "$build/Contents/Resources"
+rsync -a --exclude '__pycache__' "$here/a3translate" "$build/Contents/Resources/"
 # accept .3mf drops
-/usr/libexec/PlistBuddy -c "Delete :CFBundleDocumentTypes" "$app.new/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Delete :CFBundleDocumentTypes" "$build/Contents/Info.plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes array" \
   -c "Add :CFBundleDocumentTypes:0 dict" \
   -c "Add :CFBundleDocumentTypes:0:CFBundleTypeName string 3MF model" \
@@ -20,9 +20,9 @@ rsync -a --exclude '__pycache__' "$here/a3translate" "$app.new/Contents/Resource
   -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:0 string 3mf" \
   -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes array" \
   -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string public.data" \
-  "$app.new/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier local.3mf-to-adventurer3" "$app.new/Contents/Info.plist" 2>/dev/null || \
-  /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string local.3mf-to-adventurer3" "$app.new/Contents/Info.plist"
+  "$build/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier local.3mf-to-adventurer3" "$build/Contents/Info.plist" 2>/dev/null || \
+  /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string local.3mf-to-adventurer3" "$build/Contents/Info.plist"
 # icon
 if [ -f "$here/mac/icon_1024.png" ]; then
   tmp="$(mktemp -d)"; set_dir="$tmp/applet.iconset"; mkdir "$set_dir"
@@ -30,10 +30,10 @@ if [ -f "$here/mac/icon_1024.png" ]; then
     sips -z $s $s "$here/mac/icon_1024.png" --out "$set_dir/icon_${s}x${s}.png" >/dev/null
     d=$((s*2)); sips -z $d $d "$here/mac/icon_1024.png" --out "$set_dir/icon_${s}x${s}@2x.png" >/dev/null
   done
-  iconutil -c icns "$set_dir" -o "$app.new/Contents/Resources/applet.icns"
+  iconutil -c icns "$set_dir" -o "$build/Contents/Resources/applet.icns"
   rm -rf "$tmp"
 fi
-codesign --force --deep -s - "$app.new" 2>/dev/null || true
-rm -rf "$app"; mv "$app.new" "$app"
+codesign --force --deep -s - "$build" 2>/dev/null || true
+rm -rf "$app"; mv "$build" "$app"
 touch "$app"
 echo "Built: $app"

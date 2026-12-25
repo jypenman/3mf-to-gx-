@@ -436,7 +436,7 @@ def adapt(project, nozzle="auto", filament_override=None):
     if ex.get("height_range_modifiers"):
         r.notes.append("Designer changed settings at certain heights. Kept in the adapted 3MF, lost in the STL.")
     if ex.get("custom_gcode_per_layer"):
-        r.notes.append("Designer added layer pauses or colour changes. They stay in the adapted 3MF, where OrcaSlicer uses the Adventurer 3 pause command; the STL and PrusaSlicer route drop them, so check before printing.")
+        r.notes.append("Designer added custom G-code at certain layers. Colour changes and pauses stay in the adapted 3MF (OrcaSlicer uses the Adventurer 3 pause command); raw G-code written for a Bambu bed is removed. The STL and PrusaSlicer route drop all of it.")
 
     # per-object overrides: clamp speeds, list them
     r.object_overrides = []
